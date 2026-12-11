@@ -63,13 +63,21 @@ export function registerMeetingMedia(getWindow: () => BrowserWindow | null, getS
       }
       const source = sources.find((item) => item.display_id === String(display.id))
       if (!source || source.thumbnail.isEmpty()) throw new Error('Không chụp được màn hình. Kiểm tra quyền Screen Recording rồi thử lại.')
-      const png = source.thumbnail.toPNG()
+      let png = source.thumbnail.toPNG()
+      if (png.length > 8 * 1024 * 1024 && typeof source.thumbnail.resize === 'function') {
+        png = source.thumbnail.resize({ width: 1920 }).toPNG()
+      }
+      if (png.length > 8 * 1024 * 1024 && typeof source.thumbnail.resize === 'function') {
+        png = source.thumbnail.resize({ width: 1280 }).toPNG()
+      }
       if (!png.length || png.length > 8 * 1024 * 1024) throw new Error('Ảnh vượt giới hạn 8 MiB. Thu nhỏ nội dung rồi chụp lại.')
       const id = randomUUID()
       pending = { id, meetingId: state.meta.id, png }
       return { ok: true, attachment: { id, display: source.name, dataUrl: `data:image/png;base64,${png.toString('base64')}` } }
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      const msg = error instanceof Error ? error.message : String(error)
+      console.error('[MeetingCapture] Failed:', msg)
+      return { ok: false, error: msg }
     } finally {
       clearTimeout(deadline)
       clearTimeout(hideTimer)

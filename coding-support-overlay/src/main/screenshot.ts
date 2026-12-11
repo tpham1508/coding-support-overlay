@@ -4,6 +4,10 @@ import path from 'path'
 
 const SCREENSHOT_DIR = path.join(app.getPath('userData'), 'screenshots')
 
+const PERMISSION_FIX = process.platform === 'win32'
+  ? 'Fix: close apps that block screen capture (some DRM/security tools)'
+  : 'Fix: System Settings → Privacy & Security → Screen Recording → enable Coding Support'
+
 function ensureDir(): void {
   if (!fs.existsSync(SCREENSHOT_DIR)) {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true })
@@ -22,13 +26,13 @@ export async function captureScreen(): Promise<string> {
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     throw new Error(
-      `Screen capture failed: ${msg}\n\nFix: System Settings → Privacy & Security → Screen Recording → enable Coding Support`
+      `Screen capture failed: ${msg}\n\n${PERMISSION_FIX}`
     )
   }
 
   if (!sources.length) {
     throw new Error(
-      'No screen sources found.\n\nFix: System Settings → Privacy & Security → Screen Recording → enable Coding Support, then restart the app.'
+      `No screen sources found.\n\n${PERMISSION_FIX}, then restart the app.`
     )
   }
 

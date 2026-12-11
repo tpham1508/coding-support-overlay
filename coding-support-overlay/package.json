@@ -16,6 +16,7 @@
     "test:audio": "npm run build:audio && node scripts/test-system-audio.mjs",
     "test:soak": "node --test tests/meeting-soak.test.mjs",
     "test:meeting-live": "node scripts/test-meeting-live.mjs",
+    "install": "node scripts/install-native.mjs",
     "start": "electron .",
     "rebuild": "electron-rebuild -f -w ."
   },

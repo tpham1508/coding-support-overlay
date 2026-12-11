@@ -17,7 +17,7 @@ export function transcriptionPrompt(language: string): string {
   return ''
 }
 
-export type SttBackend = 'whisper-server' | 'whisper-cpp' | 'groq' | 'none'
+export type SttBackend = 'whisper-server' | 'whisper-cpp' | 'groq' | 'muse' | 'none'
 
 export interface SttConfig {
   backend: SttBackend
@@ -25,6 +25,7 @@ export interface SttConfig {
   whisperServer?: string
   whisperModel?: string
   groqApiKey?: string
+  metaApiKey?: string
   language: string
   vadModel?: string
 }
@@ -146,6 +147,11 @@ function resolveVadModel(): string | undefined {
  */
 export function resolveSttConfig(): SttConfig {
   const language = process.env.MEETING_STT_LANG?.trim() || 'auto'
+  const requested = process.env.MEETING_STT_BACKEND?.trim()
+  const metaApiKey = process.env.META_API_KEY?.trim()
+  if (requested === 'muse') {
+    return metaApiKey ? { backend: 'muse', metaApiKey, language } : { backend: 'none', language }
+  }
   const groqApiKey = process.env.GROQ_API_KEY?.trim()
   const whisperCli = resolveWhisperCli()
   const whisperServer = resolveWhisperServer(whisperCli)
@@ -160,6 +166,9 @@ export function resolveSttConfig(): SttConfig {
   }
   if (groqApiKey) {
     return { backend: 'groq', groqApiKey, language }
+  }
+  if (metaApiKey) {
+    return { backend: 'muse', metaApiKey, language }
   }
   return { backend: 'none', language }
 }
@@ -300,6 +309,10 @@ export async function transcribeWav(wavBuffer: Buffer, config?: SttConfig, signa
     const text = await transcribeWhisperCpp(wavBuffer, cfg, signal)
     return { text, backend: 'whisper-cpp' }
   }
+  if (cfg.backend === 'muse') {
+    const text = await transcribeMuse(wavBuffer, cfg, signal)
+    return { text, backend: 'muse' }
+  }
   const text = await transcribeGroq(wavBuffer, cfg, signal)
   return { text, backend: 'groq' }
 }
@@ -401,6 +414,41 @@ async function transcribeGroq(wavBuffer: Buffer, cfg: SttConfig, signal?: AbortS
   }
   const json = (await res.json()) as { text?: string }
   return (json.text ?? '').trim()
+}
+
+async function transcribeMuse(wavBuffer: Buffer, cfg: SttConfig, signal?: AbortSignal): Promise<string> {
+  const model = process.env.META_STT_MODEL?.trim() || 'muse-voice-transcribe-1.0'
+  const requestPayload: Record<string, unknown> = {
+    model,
+    audioEncoding: 'WAV',
+    mode: 'PUSH_TO_TALK'
+  }
+  const form = new FormData()
+  form.append('request', new Blob([JSON.stringify(requestPayload)], { type: 'application/json' }))
+  form.append('audio', new Blob([new Uint8Array(wavBuffer)], { type: 'audio/wav' }), 'utterance.wav')
+
+  const res = await fetch('https://api.meta.ai/v1/asr/transcribe', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${cfg.metaApiKey}`,
+      Accept: 'application/json'
+    },
+    signal: requestSignal(signal),
+    body: form
+  })
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '')
+    let detail = errText.slice(0, 300)
+    try {
+      const parsed = JSON.parse(errText) as { error?: { message?: string; code?: string } }
+      if (parsed.error?.message) detail = parsed.error.message
+    } catch { /* raw text fallback */ }
+    throw new Error(`Meta Muse STT error ${res.status}: ${detail}`)
+  }
+  const json = (await res.json()) as { transcript?: string; text?: string; turns?: Array<{ text?: string }> }
+  const direct = (json.transcript ?? json.text ?? '').trim()
+  if (direct) return direct
+  return (json.turns ?? []).map((t) => (t.text ?? '').trim()).filter(Boolean).join(' ').trim()
 }
 
 export { SttSetupError }

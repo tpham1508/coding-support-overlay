@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import OverlayIcon from './OverlayIcon'
 import MeetingComposer from './MeetingComposer'
 import type { MeetingAttachment } from '../shared/meeting-prompt'
@@ -48,7 +48,18 @@ export default function MeetingWorkspace({ model, language, prompt, transcript, 
   const [showTranscript, setShowTranscript] = useState(false)
   const [composer, setComposer] = useState(false)
   const [captureTrigger, setCaptureTrigger] = useState(0)
+  const transcriptRef = useRef<HTMLElement>(null)
+  const stickTranscriptBottom = useRef(true)
   const latest = transcript.filter((turn) => turn.speaker === 'Others').at(-1)
+  const latestTurnText = transcript.at(-1)?.text ?? ''
+  useEffect(() => {
+    if (showTranscript) stickTranscriptBottom.current = true
+  }, [showTranscript])
+  useEffect(() => {
+    if (!showTranscript || !stickTranscriptBottom.current) return
+    const el = transcriptRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [showTranscript, transcript.length, latestTurnText, draftText, othersDraft])
   return <section className="meeting-workspace">
     <header className="meeting-toolbar">
       <span className="meeting-toolbar-grip" title="Kéo để di chuyển cửa sổ"><OverlayIcon name="move" size={16} /></span>
@@ -89,7 +100,11 @@ export default function MeetingWorkspace({ model, language, prompt, transcript, 
     <MeetingComposer open={composer} captureTrigger={captureTrigger} disabled={busy || hintLoading}
       onClose={() => setComposer(false)} onCapture={onCapture} onDiscard={onDiscard} onSend={onQuestion} />
     </div>
-    {showTranscript && <section className="meeting-transcript" aria-label="Transcript">
+    {showTranscript && <section ref={transcriptRef} className="meeting-transcript" aria-label="Transcript"
+      onScroll={(event) => {
+        const el = event.currentTarget
+        stickTranscriptBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32
+      }}>
       {transcript.length === 0 && <p className="meeting-caption">Chưa có transcript đã xác nhận.</p>}
       {transcript.map((turn, index) => <p key={`${turn.ts}-${index}`}><strong className={turn.speaker === 'Me' ? 'meeting-me' : ''}>{turn.speaker === 'Me' ? 'Tôi' : 'Đối phương'}</strong> {turn.text}</p>)}
       {liveDraft && draftText && <p className="meeting-draft"><strong>Tôi · đang nói…</strong> {draftText}</p>}

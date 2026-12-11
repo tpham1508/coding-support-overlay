@@ -18,6 +18,7 @@ userData/
 !.env.example
 *.log
 bin/system-audio-capture
+bin/system-audio-capture.exe
 bin/ggml-*.bin
 models/
 compile_commands.json

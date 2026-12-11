@@ -79,7 +79,7 @@ function applyCaptureProtection(window: BrowserWindow): void {
   if (window.isDestroyed()) return
 
   // Best-effort only: macOS ScreenCaptureKit can still capture protected windows.
-  // Built-in protection must not depend on the optional native addon loading.
+  // On Windows 10 (2004+)/11, Electron applies WDA_EXCLUDEFROMCAPTURE to hide the window from screen shares.
   if (process.platform === 'darwin' || process.platform === 'win32') {
     try {
       window.setContentProtection(true)
@@ -109,7 +109,7 @@ function createWindow(): void {
     transparent: true,
     backgroundColor: '#00000000', // Fully transparent background
     alwaysOnTop: true,
-    focusable: false,
+    focusable: process.platform === 'win32',
     resizable: true,
     skipTaskbar: false,
     hasShadow: true,
@@ -133,7 +133,7 @@ function createWindow(): void {
   window.on('show', () => {
     if (window.isDestroyed()) return
     applyCaptureProtection(window)
-    window.setFocusable(false)
+    if (process.platform !== 'win32') window.setFocusable(false)
   })
   window.on('restore', () => applyCaptureProtection(window))
   window.webContents.on('did-finish-load', () => applyCaptureProtection(window))
@@ -294,11 +294,10 @@ ipcMain.handle('ask-follow-up', async (_event, question: string) => {
 })
 
 ipcMain.handle('toggle-focusable', (_event, focused: boolean) => {
-  if (mainWindow) {
-    mainWindow.setFocusable(focused)
-    if (focused) {
-      mainWindow.focus()
-    }
+  if (!mainWindow || process.platform === 'win32') return
+  mainWindow.setFocusable(focused)
+  if (focused) {
+    mainWindow.focus()
   }
 })
 

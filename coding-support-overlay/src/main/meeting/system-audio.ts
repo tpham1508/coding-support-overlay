@@ -16,12 +16,14 @@ export async function startSystemAudio(
   onError: (error: string) => void,
   onPcm?: (pcm: Buffer) => void
 ): Promise<SystemAudioHandle> {
-  if (process.platform !== 'darwin' || Number(os.release().split('.')[0]) < 22) {
-    throw new Error('Thu âm hệ thống cần macOS 13 trở lên.')
+  const isWindows = process.platform === 'win32'
+  if (!isWindows && (process.platform !== 'darwin' || Number(os.release().split('.')[0]) < 22)) {
+    throw new Error('Thu âm hệ thống cần macOS 13+ hoặc Windows 10+.')
   }
+  const binaryName = isWindows ? 'system-audio-capture.exe' : 'system-audio-capture'
   const binary = app.isPackaged
-    ? path.join(process.resourcesPath, 'system-audio-capture')
-    : path.join(app.getAppPath(), 'bin', 'system-audio-capture')
+    ? path.join(process.resourcesPath, binaryName)
+    : path.join(app.getAppPath(), 'bin', binaryName)
   if (!existsSync(binary)) {
     throw new Error('Thiếu helper system audio. Chạy npm run build:audio rồi mở lại app.')
   }
@@ -73,7 +75,9 @@ export async function startSystemAudio(
   await new Promise<void>((resolve, reject) => {
     rejectReady = reject
     const timeout = setTimeout(() => {
-      fail('System audio chưa sẵn sàng. Kiểm tra quyền Screen & System Audio Recording rồi thử lại.')
+      fail(isWindows
+        ? 'System audio chưa sẵn sàng. Kiểm tra thiết bị phát âm thanh mặc định (Sound settings) rồi thử lại.'
+        : 'System audio chưa sẵn sàng. Kiểm tra quyền Screen & System Audio Recording rồi thử lại.')
     }, 30000)
     function fail(message: string): void {
       if (stopped) return
@@ -99,7 +103,7 @@ export async function startSystemAudio(
     })
     proc.stderr.on('data', (data: Buffer) => {
       stderr += data.toString()
-      const lines = stderr.split('\n')
+      const lines = stderr.split(/\r?\n/) // Windows helper writes CRLF.
       stderr = (lines.pop() ?? '').slice(-8192)
       for (const line of lines) {
         if (line === 'READY' && !stopped) {

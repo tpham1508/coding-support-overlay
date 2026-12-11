@@ -61,12 +61,21 @@ const transcript = (message, text, start = 0, end = 0.1) => ({ message, metadata
 
 test('Melia config is bilingual and excludes Enhanced-only parameters', () => {
   const saved = process.env.SPEECHMATICS_MODEL
+  const savedExtra = process.env.SPEECHMATICS_EXTRA_VOCAB
   try {
     delete process.env.SPEECHMATICS_MODEL
+    delete process.env.SPEECHMATICS_EXTRA_VOCAB
     const enhanced = config.speechmaticsConfig('vi').transcription_config
     assert.equal(enhanced.model, 'enhanced')
     assert.equal(enhanced.conversation_config.end_of_utterance_silence_trigger, 1.4)
     assert.ok(enhanced.additional_vocab.some(v => v.content === 'TypeScript'))
+    assert.ok(enhanced.additional_vocab.some(v => v.content === 'Microservices'))
+    process.env.SPEECHMATICS_EXTRA_VOCAB = ' TypeScript , CustomDomainTerm , one two three four five six seven '
+    const withExtra = config.speechmaticsConfig('en').transcription_config.additional_vocab
+    assert.equal(withExtra.filter(v => v.content === 'TypeScript').length, 1)
+    assert.ok(withExtra.some(v => v.content === 'CustomDomainTerm'))
+    assert.ok(!withExtra.some(v => v.content.includes('seven')))
+    delete process.env.SPEECHMATICS_EXTRA_VOCAB
     assert.throws(() => config.speechmaticsConfig('auto'), /cần chọn/)
     process.env.SPEECHMATICS_MODEL = 'melia-1'
     for (const language of ['auto', 'vi', 'en']) {
@@ -80,7 +89,10 @@ test('Melia config is bilingual and excludes Enhanced-only parameters', () => {
     assert.equal(config.speechmaticsConfig('en').transcription_config.language, 'en')
     process.env.SPEECHMATICS_MODEL = 'unknown'
     assert.throws(() => config.speechmaticsConfig('auto'), /SPEECHMATICS_MODEL/)
-  } finally { if (saved === undefined) delete process.env.SPEECHMATICS_MODEL; else process.env.SPEECHMATICS_MODEL = saved }
+  } finally {
+    if (saved === undefined) delete process.env.SPEECHMATICS_MODEL; else process.env.SPEECHMATICS_MODEL = saved
+    if (savedExtra === undefined) delete process.env.SPEECHMATICS_EXTRA_VOCAB; else process.env.SPEECHMATICS_EXTRA_VOCAB = savedExtra
+  }
 })
 
 test('missing key fails clearly and arbitrary endpoint regions are rejected', () => {

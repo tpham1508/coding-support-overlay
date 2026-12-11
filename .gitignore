@@ -35,6 +35,7 @@ userData/
 # Downloaded/native runtime assets are not application source.
 /coding-support-overlay/models/
 /coding-support-overlay/bin/system-audio-capture
+/coding-support-overlay/bin/system-audio-capture.exe
 /coding-support-overlay/bin/ggml-*.bin
 
 # Independent toolkit checkout, not part of this app's repository.
